@@ -1,10 +1,18 @@
-# TimeFlow, hardened version
+<div align="center">
 
-The second of three versions of TimeFlow, a web app that turns one uploaded CSV into a forecast without modelling knowledge.
-This version kept the forecasting core of [timeflow-app](https://github.com/chaechae618/timeflow-app) (ETS, ARIMA and a lag-feature random forest blended by out-of-sample error) and rebuilt everything around it for messy real uploads: honest gap counts, an ACF of the raw data, and two optional panels (related news and an LLM explanation of the forecast).
-The submitted version is [timeflow-v2](https://github.com/chaechae618/timeflow-v2).
+# 🧱 TimeFlow, hardened
 
-On the hold-out test over five public series this version scores **mean MASE 0.968 against 1.521 for seasonal naive, 13 of 15 wins**, identical to v1, which confirms the forecasting core did not change.
+### The forecasting app after real course data broke it: it now tells you what it changed in your data
+
+<img src="https://img.shields.io/badge/FastAPI-engine-009688?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI engine"> <img src="https://img.shields.io/badge/statsmodels-ETS%2C%20ARIMA-1F2937?style=for-the-badge" alt="statsmodels ETS, ARIMA"> <img src="https://img.shields.io/badge/NewsAPI-optional-F59E0B?style=for-the-badge" alt="NewsAPI optional"> <img src="https://img.shields.io/badge/Anthropic%20API-optional%20insight-D97757?style=for-the-badge&logo=anthropic&logoColor=white" alt="Anthropic API optional insight">
+
+[Journey](docs/JOURNEY.md) &nbsp;|&nbsp; [v1](https://github.com/chaechae618/timeflow-app) &nbsp;|&nbsp; [v2](https://github.com/chaechae618/timeflow-v2)
+
+</div>
+
+| 🎯 Problem | 🛠️ What I built | 📈 Result |
+|:--|:--|:--|
+| On real FRED and fab data, v1 dropped rows with gaps and then reported "no missing values" | Gap counting on the original upload, raw ACF, a short-series fallback, and optional news and LLM panels kept outside the forecast | Same forecasting core as v1: MASE **0.968**, wins **13 of 15**<br>Gaps are now counted, but the report still mislabels how they are handled |
 
 | | |
 |---|---|
@@ -12,13 +20,46 @@ On the hold-out test over five public series this version scores **mean MASE 0.9
 | My role | Everything: engine, API, front end |
 | Stack | FastAPI, statsmodels, scikit-learn, Chart.js; NewsAPI and the Anthropic API for the optional panels |
 
-## Why this project
+## 📌 Overview
 
-The first version worked on clean demo files.
-The course's domain data (FRED semiconductor and production indices, an Intel fab dataset) had gaps and irregular dates, and v1 reported "no missing values" because rows were dropped before the diagnosis ran.
-A tool for non-specialists has to be most careful exactly there: it should tell the user what it changed in their data before showing a forecast.
+The second of three versions of TimeFlow, a web app that turns one uploaded CSV into a forecast without modelling knowledge.
+This version kept the forecasting core of [timeflow-app](https://github.com/chaechae618/timeflow-app) (ETS, ARIMA and a lag-feature random forest blended by out-of-sample error) and rebuilt everything around it for messy real uploads: honest gap counts, an ACF of the raw data, and two optional panels (related news and an LLM explanation of the forecast).
+The submitted version is [timeflow-v2](https://github.com/chaechae618/timeflow-v2).
 
-## Design decisions
+On the hold-out test over five public series this version scores **mean MASE 0.968 against 1.521 for seasonal naive, 13 of 15 wins**, identical to v1, which confirms the forecasting core did not change.
+
+## 💡 Why this exists
+
+> 🕳️ *The upload had empty months. The report said: "No missing values." The rows had been dropped before anyone counted them.*
+
+The first version worked on clean demo files. The course's domain data (FRED semiconductor and production indices, an Intel fab dataset) had gaps and irregular dates, and v1 quietly removed the problem rows before diagnosing.
+
+A tool for non-specialists has to be most careful exactly there. **It should tell the user what it changed in their data before showing a forecast.**
+
+**The question:** can the app be honest about messy data without changing the forecast that already worked?
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    U(["📄 CSV upload"]):::input --> GAP["🕳️ Count gaps on the original"]:::warn
+    GAP --> DR["🧹 Drop empty rows<br/>diagnose frequency, season"]:::rule
+    DR --> ACF["📈 Raw ACF and STL"]:::rule
+    DR --> MD["🤖 ETS, ARIMA, random forest<br/>forest skipped under 50 points"]:::ai
+    MD --> EN["⚖️ Weighted ensemble"]:::ai
+    ACF & EN --> DB["📊 Dashboard"]:::out
+    DB -.->|"optional"| NW["📰 /news"]:::store
+    DB -.->|"optional"| IN["💬 /insight, LLM explains numbers"]:::store
+    classDef input fill:#FFF3E0,stroke:#FB8C00,stroke-width:2px,color:#E65100
+    classDef ai fill:#EDE7F6,stroke:#7E57C2,stroke-width:2px,color:#4527A0
+    classDef rule fill:#E8F5E9,stroke:#43A047,stroke-width:2px,color:#1B5E20
+    classDef store fill:#E3F2FD,stroke:#1E88E5,stroke-width:2px,color:#0D47A1
+    classDef out fill:#FCE4EC,stroke:#D81B60,stroke-width:2px,color:#880E4F
+    classDef warn fill:#FFEBEE,stroke:#E53935,stroke-width:2px,color:#B71C1C
+    classDef hw fill:#ECEFF1,stroke:#546E7A,stroke-width:2px,color:#263238
+```
+
+## 🧭 Design decisions
 
 | Decision | Alternative we rejected | Why |
 |---|---|---|
@@ -28,28 +69,17 @@ A tool for non-specialists has to be most careful exactly there: it should tell 
 | Series under 50 points fall back to ETS and ARIMA only | Always run the random forest | Lag features need enough history; the forest failed on very short files |
 | News and LLM commentary as optional endpoints, keys from environment variables | Build them into the forecast | The forecast stays reproducible; the LLM only explains numbers |
 
-## How it works
-
-```mermaid
-flowchart LR
-    A[CSV upload] --> B[Count original gaps]
-    B --> C[Drop empty rows, diagnose frequency and period]
-    C --> D[Raw ACF and STL]
-    C --> E[ETS, ARIMA, random forest]
-    E --> F[Weighted ensemble]
-    F --> G[Dashboard]
-    G -.optional.-> H["/news (NewsAPI)"]
-    G -.optional.-> I["/insight (LLM)"]
-```
-
-## Installation and usage
+## 🚀 Quick start
 
     pip install -r requirements.txt
     uvicorn main_redesigned_final:app --port 8002
 
 Optional environment variables: `NEWS_API_KEY`, `ANTHROPIC_API_KEY`.
 
-## Evaluation
+## 📊 Evaluation
+
+> [!WARNING]
+> The report names the gap handling "linear interpolation", but the API drops empty rows before the engine runs. The count is now right; the label is not.
 
 `eval/holdout_benchmark.py` runs this version's `run_pipeline` on five public statsmodels series with the last horizon hidden (three origins each) and scores the ensemble with MASE against the seasonal naive rule.
 
@@ -75,12 +105,12 @@ But the API drops empty rows (`dropna`) before calling the engine, so that code 
 What actually happens is deletion: in a monthly series with one missing month, every later value moves one period earlier and the seasonal pattern shifts.
 The count of missing values is now correct; the method label is not. Filling gaps on a regular date index before the engine runs is the fix.
 
-## What came next
+## 🔭 What came next
 
 [timeflow-v2](https://github.com/chaechae618/timeflow-v2) added a seasonal naive model and MASE in the interface and replaced the random forest with an STL forecast.
 Its benchmark mean is worse (1.236); the timeflow-v2 README traces this to the ensemble weighting.
 
-## Repository layout
+## 🗂️ Repository layout
 
 | Path | Contents |
 |---|---|
@@ -90,7 +120,7 @@ Its benchmark mean is worse (1.236); the timeflow-v2 README traces this to the e
 | `eval/holdout_benchmark.py` | Hold-out benchmark and its result file |
 | `docs/JOURNEY.md` | Notes on this version |
 
-## What I learned
+## 🧠 What I learned
 
 The most misleading output of v1 was not a forecast but a diagnostic: "no missing values" on data that had them.
 Checking that a refactor leaves the numbers unchanged is as useful as checking that a new model improves them.
