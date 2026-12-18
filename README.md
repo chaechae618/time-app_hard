@@ -41,6 +41,7 @@ A tool for non-specialists has to be most careful exactly there. **It should tel
 ## 🏗️ Architecture
 
 ```mermaid
+%%{init: {"htmlLabels": false}}%%
 flowchart LR
     U(["📄 CSV upload"]):::input --> GAP["🕳️ Count gaps on the original"]:::warn
     GAP --> DR["🧹 Drop empty rows<br/>diagnose frequency, season"]:::rule
